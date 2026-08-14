@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>电子包浆生成器</title>
+<style>
+  :root {
+    --bg: #1a1a1a;
+    --card: #2a2a2a;
+    --accent: #8fbc8f;
+    --text: #e0e0e0;
+    --muted: #888;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", sans-serif;
+    min-height: 100vh;
+    padding: 24px;
+  }
+  .container { max-width: 1200px; margin: 0 auto; }
+  h1 {
+    text-align: center;
+    font-size: 28px;
+    margin-bottom: 8px;
+    color: var(--accent);
+  }
+  .subtitle {
+    text-align: center;
+    color: var(--muted);
+    margin-bottom: 32px;
+    font-size: 14px;
+  }
+  .workspace {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    gap: 24px;
+  }
+  @media (max-width: 768px) {
+    .workspace { grid-template-columns: 1fr; }
+  }
+  .panel {
+    background: var(--card);
+    border-radius: 12px;
+    padding: 20px;
+  }
+  .panel h2 {
+    font-size: 16px;
+    margin-bottom: 16px;
+    color: var(--accent);
+  }
+  .upload-area {
+    border: 2px dashed var(--muted);
+    border-radius: 8px;
+    padding: 32px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .upload-area:hover, .upload-area.dragover {
+    border-color: var(--accent);
+    background: rgba(143, 188, 143, 0.05);
+  }
+  .upload-area p { color: var(--muted); font-size: 13px; }
+  .control-group { margin-bottom: 16px; }
+  label {
+    display: block;
+    font-size: 13px;
+    margin-bottom: 6px;
+    color: var(--text);
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+  .value-display {
+    color: var(--accent);
+    font-weight: bold;
+    font-size: 13px;
+  }
+  button {
+    width: 100%;
+    padding: 10px;
+    border: none;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #1a1a1a;
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 14px;
+    margin-bottom: 8px;
+    transition: opacity 0.2s;
+  }
+  button:hover:not(:disabled) { opacity: 0.9; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.secondary {
+    background: #444;
+    color: var(--text);
+  }
+  .preview-area {
+    background: var(--card);
+    border-radius: 12px;
+    padding: 20px;
+    min-height: 400px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  #previewCanvas {
+    max-width: 100%;
+    max-height: 70vh;
+    border-radius: 8px;
+    display: none;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+  }
+  .placeholder {
+    color: var(--muted);
+    text-align: center;
+  }
+  .placeholder .icon { font-size: 48px; margin-bottom: 12px; }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .toggle-row input[type="checkbox"] {
+    accent-color: var(--accent);
+    width: auto;
+  }
+  .toggle-row label { margin: 0; cursor: pointer; font-size: 13px; }
+  .stats {
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+  }
+  select {
+    width: 100%;
+    padding: 6px 8px;
+    background: #333;
+    color: var(--text);
+    border: 1px solid #555;
+    border-radius: 4px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  select:focus { outline: none; border-color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>电子包浆生成器</h1>
+  <p class="subtitle">让图片拥有被转发一万次的年代感</p>
+
+  <div class="workspace">
+    <div class="panel">
+      <h2>1. 上传图片</h2>
+      <div class="upload-area" id="uploadArea">
+        <p>点击或拖拽图片到此处</p>
+        <p style="margin-top:8px;font-size:11px;">支持 JPG / PNG / WebP</p>
+      </div>
+      <input type="file" id="fileInput" accept="image/*" hidden>
+
+      <h2 style="margin-top:24px;">2. 包浆参数</h2>
+      <div class="control-group">
+        <label>包浆强度 <span class="value-display" id="strengthVal">5</span></label>
+        <input type="range" id="strength" min="1" max="10" value="5">
+      </div>
+      <div class="control-group">
+        <label>压缩次数 <span class="value-display" id="compressVal">3</span></label>
+        <input type="range" id="compress" min="1" max="8" value="3">
+      </div>
+      <div class="control-group">
+        <label>噪点强度 <span class="value-display" id="noiseVal">30</span></label>
+        <input type="range" id="noise" min="0" max="100" value="30">
+      </div>
+      <div class="control-group">
+        <label style="color:var(--muted);font-size:12px;">
+          色偏逻辑：强度 1-3 发黄、4-6 黄绿叠加、7-10 发绿（怀旧年份式渐变，无需手动选）
+        </label>
+      </div>
+
+      <div class="toggle-row">
+        <input type="checkbox" id="watermark" checked>
+        <label for="watermark">添加水印（转发次数）</label>
+      </div>
+      <div class="toggle-row">
+        <input type="checkbox" id="rgbShift" checked>
+        <label for="rgbShift">RGB 通道偏移</label>
+      </div>
+      <div class="toggle-row">
+        <input type="checkbox" id="blur" checked>
+        <label for="blur">糊化（屏幕对拍感，强度越大越糊）</label>
+      </div>
+      <div class="toggle-row">
+        <input type="checkbox" id="sourceTag" checked>
+        <label for="sourceTag">QQ空间来源标签 + 网址水印</label>
+      </div>
+
+      <h2 style="margin-top:24px;">2.5 平台 Logo</h2>
+      <div class="control-group">
+        <label>选择平台</label>
+        <select id="platformLogo">
+          <option value="">不添加</option>
+          <option value="wechat">微信朋友圈</option>
+          <option value="weibo">微博</option>
+          <option value="qqzone">QQ空间</option>
+          <option value="douyin">抖音</option>
+          <option value="xiaohongshu">小红书</option>
+          <option value="tieba">百度贴吧</option>
+          <option value="bilibili">哔哩哔哩</option>
+          <option value="douban">豆瓣</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label>Logo 位置</label>
+        <select id="logoPosition">
+          <option value="bottomright">右下角</option>
+          <option value="bottomleft">左下角</option>
+          <option value="topright">右上角</option>
+          <option value="topleft">左上角</option>
+          <option value="corners">四角环绕</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label>Logo 透明度 <span class="value-display" id="logoAlphaVal">70</span>%</label>
+        <input type="range" id="logoAlpha" min="10" max="100" value="70">
+      </div>
+
+      <h2 style="margin-top:24px;">2.6 扫描线</h2>
+      <div class="toggle-row">
+        <input type="checkbox" id="scanline">
+        <label for="scanline">启用扫描线</label>
+      </div>
+      <div class="control-group">
+        <label>扫描线类型</label>
+        <select id="scanlineType">
+          <option value="rows">CRT 隔行扫描</option>
+          <option value="band">渐变扫描带</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label>密度（每 <span class="value-display" id="scanlineGapVal">3</span> 像素一行）</label>
+        <input type="range" id="scanlineGap" min="2" max="6" value="3">
+      </div>
+      <div class="control-group">
+        <label>扫描线强度 <span class="value-display" id="scanlineStrengthVal">25</span>%</label>
+        <input type="range" id="scanlineStrength" min="5" max="60" value="25">
+      </div>
+
+      <h2 style="margin-top:24px;">2.7 表情包字幕</h2>
+      <div class="control-group">
+        <label>字幕文字（留空不加）</label>
+        <input type="text" id="captionText" placeholder="例如：老娘补完妆就来撕了你" style="width:100%;padding:8px;background:#333;color:var(--text);border:1px solid #555;border-radius:4px;font-size:13px;">
+      </div>
+      <div class="control-group">
+        <label>字幕位置</label>
+        <select id="captionPos">
+          <option value="bottom">底部</option>
+          <option value="middle">中间</option>
+          <option value="top">顶部</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label>字幕样式</label>
+        <select id="captionColor">
+          <option value="red">红底白黑边（经典横幅）</option>
+          <option value="white">黑边白字（无横幅）</option>
+          <option value="yellow">黑边黄字（无横幅）</option>
+        </select>
+      </div>
+
+      <h2 style="margin-top:24px;">3. 操作</h2>
+      <button id="applyBtn">开始包浆</button>
+      <button id="againBtn" class="secondary">再包浆一次</button>
+      <button id="resetBtn" class="secondary">重置原图</button>
+      <button id="downloadBtn" class="secondary">下载图片</button>
+    </div>
+
+    <div class="preview-area">
+      <div class="placeholder" id="placeholder">
+        <div class="icon">🖼️</div>
+        <p>上传图片后在此预览</p>
+      </div>
+      <canvas id="previewCanvas"></canvas>
+      <div class="stats" id="stats"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('previewCanvas');
+  const ctx = canvas.getContext('2d');
+  const placeholder = document.getElementById('placeholder');
+  const stats = document.getElementById('stats');
+
+  let originalImage = null;
+  let currentImage = null;
+  let patinaCount = 0;
+
+  const uploadArea = document.getElementById('uploadArea');
+  const fileInput = document.getElementById('fileInput');
+
+  uploadArea.addEventListener('click', () => fileInput.click());
+  uploadArea.addEventListener('dragover', e => {
+    e.preventDefault();
+    uploadArea.classList.add('dragover');
+  });
+  uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+  uploadArea.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadArea.classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if (file) loadImage(file);
+  });
+  fileInput.addEventListener('change', e => {
+    if (e.target.files[0]) loadImage(e.target.files[0]);
+  });
+
+  function loadImage(file) {
+    if (!file.type.startsWith('image/')) {
+      alert('请上传图片文件');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        originalImage = img;
+        currentImage = img;
+        patinaCount = 0;
+        drawToCanvas(img);
+        placeholder.style.display = 'none';
+        canvas.style.display = 'block';
+        updateStats();
+      };
+      img.onerror = () => alert('图片加载失败');
+      img.src = e.target.result;
+    };
+    reader.onerror = () => alert('文件读取失败');
+    reader.readAsDataURL(file);
+  }
+
+  function drawToCanvas(img) {
+    const maxSize = 1200;
+    let w = img.width, h = img.height;
+    if (w > maxSize || h > maxSize) {
+      const scale = maxSize / Math.max(w, h);
+      w = Math.floor(w * scale);
+      h = Math.floor(h * scale);
+    }
+    canvas.width = w;
+    canvas.height = h;
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+  }
+
+  ['strength', 'compress', 'noise', 'logoAlpha', 'scanlineGap', 'scanlineStrength'].forEach(id => {
+    const el = document.getElementById(id);
+    const display = document.getElementById(id + 'Val');
+    el.addEventListener('input', () => {
+      display.textContent = el.value;
+    });
+  });
+
+  function jpegCompressAsync(quality) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob(blob => {
+        if (!blob) { reject(new Error('toBlob failed')); return; }
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0);
+          resolve();
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image load failed')); };
+        img.src = url;
+      }, 'image/jpeg', quality);
+    });
+  }
+
+  // 降采样再放大：模拟平台压缩时降低分辨率，低质量插值产生自然伪影
+  function downsampleAsync(scale) {
+    return new Promise((resolve) => {
+      const w = canvas.width, h = canvas.height;
+      const nw = Math.max(1, Math.floor(w * scale));
+      const nh = Math.max(1, Math.floor(h * scale));
+      const temp = document.createElement('canvas');
+      temp.width = nw; temp.height = nh;
+      const tctx = temp.getContext('2d');
+      tctx.imageSmoothingEnabled = true;
+      tctx.imageSmoothingQuality = 'low';
+      tctx.drawImage(canvas, 0, 0, nw, nh);
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'medium';
+      ctx.drawImage(temp, 0, 0, w, h);
+      resolve();
+    });
+  }
+
+  // 温和 JPEG 压缩：quality 缓慢衰减 + 周期性降采样
+  async function gentleJpegCompressAsync(times, strength) {
+    for (let i = 0; i < times; i++) {
+      const quality = Math.max(0.45, 0.85 - (i * 0.04) - (strength * 0.015));
+      await jpegCompressAsync(quality);
+      if (i > 0 && i % 3 === 0) {
+        await downsampleAsync(0.85);
+      }
+    }
+  }
+
+  // 怀旧年份式色偏：弱时发黄，强时发绿（黄→绿级联叠加）
+  function applyVintageCascadeTint(strength) {
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = imageData.data;
+    // 黄成分：强度 1-6 递增，6-10 衰减
+    const yellowAmt = strength <= 6
+      ? strength * 0.02
+      : 0.12 - (strength - 6) * 0.01;
+    // 绿成分：强度 1-10 持续递增
+    const greenAmt  = strength * 0.025;
+
+    for (let i = 0; i < data.length; i += 4) {
+      let r = data[i], g = data[i+1], b = data[i+2];
+      // 黄层
+      r = Math.min(255, r + (255 - r) * yellowAmt * 0.35);
+      g = Math.min(255, g + (255 - g) * yellowAmt * 0.25);
+      b = b * (1 - yellowAmt * 0.5);
+      // 绿层（叠加在黄上）
+      r = r * (1 - greenAmt * 0.4);
+      g = Math.min(255, g + (255 - g) * greenAmt * 0.25);
+      b = b * (1 - greenAmt * 0.6);
+      data[i]   = Math.max(0, Math.min(255, r));
+      data[i+1] = Math.max(0, Math.min(255, g));
+      data[i+2] = Math.max(0, Math.min(255, b));
+    }
+    ctx.putImageData(imageData, 0, 0);
+  }
+
+  // 随机化 RGB 色差：R/B 通道用不同偏移量
+  function applyNaturalRgbShift(strength) {
+    const shift = Math.max(1, Math.ceil(strength * 0.5));
+    const shiftR = shift + Math.floor(Math.random() * 2);
+    const shiftB = shift + Math.floor(Math.random() * 2);
+    const w = canvas.width, h = canvas.height;
+    const imageData = ctx.getImageData(0, 0, w, h);
+    const src = imageData.data;
+    const out = new Uint8ClampedArray(src.length);
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const rx = Math.max(0, x - shiftR);
+        const ri = (y * w + rx) * 4;
+        const bx = Math.min(w - 1, x + shiftB);
+        const bi = (y * w + bx) * 4;
+
+        out[i]   = src[ri];
+        out[i+1] = src[i+1];
+        out[i+2] = src[bi+2];
+        out[i+3] = src[i+3];
+      }
+    }
+    ctx.putImageData(new ImageData(out, w, h), 0, 0);
+  }
+
+  // 表情包横幅字幕
+  function addBannerCaption() {
+    const text = (document.getElementById('captionText').value || '').trim();
+    if (!text) return;
+    const w = canvas.width, h = canvas.height;
+    const pos = document.getElementById('captionPos').value;
+    const color = document.getElementById('captionColor').value;
+    const maxCharsFit = Math.max(6, Math.floor(w / 26));
+    const displayLen = Math.min(text.length, maxCharsFit + 1);
+    const fontSize = Math.max(18, Math.floor(w / displayLen * 0.55));
+
+    ctx.save();
+    let cy;
+    if (pos === 'top')       cy = Math.floor(h * 0.18);
+    else if (pos === 'middle') cy = Math.floor(h * 0.5);
+    else                       cy = Math.floor(h * 0.82);
+
+    ctx.font = `bold ${fontSize}px sans-serif`;
+    const metrics = ctx.measureText(text);
+    const padX = fontSize * 0.6;
+    const padY = fontSize * 0.35;
+    const boxW = metrics.width + padX * 2;
+    const boxH = fontSize + padY * 2;
+    const bx = Math.floor((w - boxW) / 2);
+    const by = cy - Math.floor(boxH / 2);
+
+    const strokeW = Math.max(2, Math.floor(fontSize * 0.1));
+
+    if (color === 'red') {
+      ctx.fillStyle = '#c8161d';
+      ctx.fillRect(bx, by, boxW, boxH);
+      ctx.fillStyle = '#fff';
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = strokeW;
+    } else if (color === 'white') {
+      ctx.fillStyle = '#fff';
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = Math.max(3, Math.floor(fontSize * 0.14));
+    } else {
+      ctx.fillStyle = '#ffd93d';
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = Math.max(3, Math.floor(fontSize * 0.14));
+    }
+
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.strokeText(text, w/2, cy);
+    ctx.fillText(text, w/2, cy);
+    ctx.restore();
+  }
+
+  // QQ空间来源标签 + 绿色网址水印
+  function addSourceTag() {
+    if (!document.getElementById('sourceTag').checked) return;
+    const w = canvas.width, h = canvas.height;
+    const tagFont = Math.max(12, Math.floor(w / 55));
+    ctx.save();
+
+    ctx.font = `${tagFont}px sans-serif`;
+    ctx.fillStyle = 'rgba(80, 220, 140, 0.92)';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('来自 QQ空间 · @神奇海螺APP', Math.floor(tagFont * 0.5), Math.floor(tagFont * 0.4));
+
+    ctx.font = `bold ${Math.max(11, Math.floor(tagFont * 0.95))}px sans-serif`;
+    ctx.fillStyle = 'rgba(60, 220, 130, 0.78)';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('@shenqiApp.com', Math.floor(tagFont * 0.4), h - Math.floor(tagFont * 0.5));
+
+    ctx.restore();
+  }
+
+  // 压缩噪点：均匀颗粒感（电子包浆的压缩伪影）
+  function applyNaturalNoise(strength) {
+    if (strength <= 0) return;
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = imageData.data;
+    const baseAmount = strength * 0.6;
+
+    for (let i = 0; i < data.length; i += 4) {
+      const lum = (data[i] + data[i+1] + data[i+2]) / 3 / 255;
+      const noiseFactor = 1.5 - lum; // 暗部 1.5x，亮部 0.5x
+      const amount = baseAmount * noiseFactor;
+      const noise = (Math.random() - 0.5) * amount * 2;
+
+      data[i]   = Math.max(0, Math.min(255, data[i]   + noise));
+      data[i+1] = Math.max(0, Math.min(255, data[i+1] + noise));
+      data[i+2] = Math.max(0, Math.min(255, data[i+2] + noise));
+    }
+    ctx.putImageData(imageData, 0, 0);
+  }
+
+  function applyFilterToCanvas(filter) {
+    const temp = document.createElement('canvas');
+    temp.width = canvas.width;
+    temp.height = canvas.height;
+    temp.getContext('2d').drawImage(canvas, 0, 0);
+    ctx.filter = filter;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(temp, 0, 0);
+    ctx.filter = 'none';
+  }
+
+  // 平台配置：颜色 + 名称 + 图标文字
+  const PLATFORM_META = {
+    wechat:      { color: '#07C160', name: '朋友圈',   icon: '◎' },
+    weibo:       { color: '#E6162D', name: '微博',     icon: '∞' },
+    qqzone:      { color: '#FFC107', name: 'QQ空间',   icon: '★' },
+    douyin:      { color: '#000000', name: '抖音',     icon: '♪', stroke: '#FF2D55' },
+    xiaohongshu: { color: '#FF2442', name: '小红书',   icon: '♥' },
+    tieba:       { color: '#2B99FF', name: '贴吧',     icon: '贴' },
+    bilibili:    { color: '#FB7299', name: 'bilibili', icon: '▶' },
+    douban:      { color: '#42BD56', name: '豆瓣',     icon: '豆' },
+  };
+
+  function roundRect(c, x, y, w, h, r, fill, stroke) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.lineTo(x + w - r, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + r);
+    c.lineTo(x + w, y + h - r);
+    c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    c.lineTo(x + r, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - r);
+    c.lineTo(x, y + r);
+    c.quadraticCurveTo(x, y, x + r, y);
+    c.closePath();
+    if (fill) c.fill();
+    if (stroke) c.stroke();
+  }
+
+  function drawPlatformLogo(platform, position, alphaPct) {
+    if (!platform) return;
+    const meta = PLATFORM_META[platform];
+    if (!meta) return;
+
+    const w = canvas.width, h = canvas.height;
+    const fontSize = Math.max(14, Math.floor(w / 30));
+    const padding = fontSize * 0.4;
+    const alpha = alphaPct / 100;
+
+    const renderOne = (x, y, ha, va) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      ctx.font = `${fontSize}px sans-serif`;
+      const iconW = ctx.measureText(meta.icon).width + fontSize * 0.3;
+      const textW = ctx.measureText(meta.name).width;
+      const totalW = iconW + textW + padding * 2.5;
+      const totalH = fontSize * 1.3 + padding * 2;
+      const bx = ha === 'right' ? x - totalW : x;
+      const by = va === 'bottom' ? y - totalH : y;
+
+      // 阴影
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      roundRect(ctx, bx + 1, by + 1, totalW, totalH, 6, true, false);
+
+      // 背景条
+      ctx.fillStyle = (meta.color === '#000000') ? '#1a1a1a' : meta.color;
+      roundRect(ctx, bx, by, totalW, totalH, 6, true, false);
+
+      // 描边（抖音等深色平台）
+      if (meta.stroke) {
+        ctx.strokeStyle = meta.stroke;
+        ctx.lineWidth = 1.5;
+        roundRect(ctx, bx, by, totalW, totalH, 6, false, true);
+      }
+
+      // 图标
+      const tx = bx + padding;
+      const ty = by + padding;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold ${fontSize}px sans-serif`;
+      ctx.textBaseline = 'top';
+      ctx.fillText(meta.icon, tx, ty);
+
+      // 平台名
+      ctx.font = `${fontSize * 0.85}px sans-serif`;
+      ctx.fillText(meta.name, tx + iconW, ty + fontSize * 0.15);
+
+      ctx.restore();
+    };
+
+    const positions = position === 'corners'
+      ? [ ['left','top'], ['right','top'], ['left','bottom'], ['right','bottom'] ]
+      : [ [position.includes('right') ? 'right' : 'left',
+            position.includes('bottom') ? 'bottom' : 'top'] ];
+
+    const margin = fontSize * 0.8;
+    for (const [ha, va] of positions) {
+      const x = ha === 'right' ? w - margin : margin;
+      const y = va === 'bottom' ? h - margin : margin;
+      renderOne(x, y, ha, va);
+    }
+  }
+
+  function applyScanlines(type, gap, strengthPct) {
+    const strength = strengthPct / 100;
+    const w = canvas.width, h = canvas.height;
+    const imageData = ctx.getImageData(0, 0, w, h);
+    const data = imageData.data;
+
+    if (type === 'rows') {
+      // 隔行扫描：每隔 gap 行压暗一行
+      for (let y = 0; y < h; y++) {
+        if ((y % gap) === 0) {
+          const f = 1 - strength;
+          for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4;
+            data[i]   *= f;
+            data[i+1] *= f;
+            data[i+2] *= f;
+          }
+        }
+      }
+    } else if (type === 'band') {
+      // 渐变扫描带：两条斜向暗带 + 过渡
+      for (let y = 0; y < h; y++) {
+        const band1Pos = (y / h) * 100;
+        const band2Pos = ((y / h) + 0.5) * 100 % 100;
+        let darken = 0;
+        [band1Pos, band2Pos].forEach(p => {
+          const dist = Math.min(Math.abs(p - 30), 100 - Math.abs(p - 30));
+          if (dist < 8) {
+            const factor = 1 - (dist / 8);
+            darken = Math.max(darken, factor * strength);
+          }
+        });
+        if (darken > 0) {
+          const f = 1 - darken;
+          for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4;
+            data[i]   *= f;
+            data[i+1] *= f;
+            data[i+2] *= f;
+          }
+        }
+      }
+    }
+    ctx.putImageData(imageData, 0, 0);
+
+    // band 模式额外叠加一道亮色扫描线
+    if (type === 'band') {
+      ctx.save();
+      const bandY = h * 0.3;
+      const half = h * 0.05;
+      const grad = ctx.createLinearGradient(0, bandY - half, 0, bandY + half);
+      grad.addColorStop(0, 'rgba(255,255,255,0)');
+      grad.addColorStop(0.5, `rgba(255,255,255,${strength * 0.4})`);
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, bandY - half, w, half * 2);
+      ctx.restore();
+    }
+  }
+
+  // 清晰水印（电子包浆的水印该是清晰的转发标记）
+  function addWatermark(strength) {
+    const w = canvas.width, h = canvas.height;
+    const fontSize = Math.max(12, Math.floor(w / 40));
+
+    ctx.save();
+    ctx.font = `${fontSize}px sans-serif`;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    const forwardCount = 1000 + patinaCount * 8888 + Math.floor(Math.random() * 9999);
+    const text = `转发 ${forwardCount.toLocaleString()} 次`;
+    ctx.strokeText(text, w - 10, h - 10);
+    ctx.fillText(text, w - 10, h - 10);
+
+    ctx.font = `bold ${fontSize * 1.2}px sans-serif`;
+    ctx.fillStyle = 'rgba(200, 50, 50, 0.6)';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    const stamp = patinaCount > 1 ? `包浆×${patinaCount}` : '已包浆';
+    ctx.fillText(stamp, 10, 10);
+    ctx.restore();
+  }
+
+  function saveCurrentImageAsync() {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob(blob => {
+        if (!blob) { reject(new Error('toBlob failed')); return; }
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          currentImage = img;
+          resolve();
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Save failed')); };
+        img.src = url;
+      }, 'image/png');
+    });
+  }
+
+  async function applyPatinaAsync() {
+    const strength = parseInt(document.getElementById('strength').value, 10);
+    const compressTimes = parseInt(document.getElementById('compress').value, 10);
+    const noiseStrength = parseInt(document.getElementById('noise').value, 10);
+    const useWatermark = document.getElementById('watermark').checked;
+    const useRgbShift = document.getElementById('rgbShift').checked;
+    const useBlur = document.getElementById('blur').checked;
+
+    drawToCanvas(currentImage);
+
+    // 1. JPEG 反复压缩 + 降采样（块状伪影）
+    await gentleJpegCompressAsync(compressTimes * 2 + Math.floor(strength * 0.5), strength);
+
+    // 2. 像素化：降采样→放大（小分辨率放大感，强度>=2 启用）
+    if (strength >= 2) {
+      const pixelScale = Math.max(0.55, 0.95 - strength * 0.035);
+      await downsampleAsync(pixelScale);
+    }
+
+    // 3. 黄→绿级联色偏（怀旧年份核心）
+    applyVintageCascadeTint(strength);
+
+    // 4. 饱和度下降 + 对比度拉升（高对比寡色）
+    const saturate = Math.max(0.35, 1 - strength * 0.07);
+    const contrast = 1 + strength * 0.035;
+    applyFilterToCanvas(`saturate(${saturate}) contrast(${contrast})`);
+
+    // 5. 压缩噪点（均匀颗粒感）
+    applyNaturalNoise(noiseStrength);
+
+    // 6. RGB 色差
+    if (useRgbShift) {
+      applyNaturalRgbShift(strength);
+    }
+
+    // 7. 整体糊化（屏幕对拍糊，按强度递增 0.54-1.8px）
+    if (useBlur) {
+      const blurPx = 0.4 + strength * 0.14;
+      applyFilterToCanvas(`blur(${blurPx.toFixed(2)}px)`);
+    }
+
+    // 8. 表情包字幕（横幅字）
+    addBannerCaption();
+
+    // 9. QQ空间来源标签 + 网址水印
+    addSourceTag();
+
+    // 10. 转发次数水印
+    if (useWatermark) {
+      addWatermark(strength);
+    }
+
+    // 平台 Logo
+    const platformLogo = document.getElementById('platformLogo').value;
+    const logoPosition = document.getElementById('logoPosition').value;
+    const logoAlpha = parseInt(document.getElementById('logoAlpha').value, 10);
+    if (platformLogo) {
+      drawPlatformLogo(platformLogo, logoPosition, logoAlpha);
+    }
+
+    // 扫描线
+    const useScanline = document.getElementById('scanline').checked;
+    if (useScanline) {
+      const slType = document.getElementById('scanlineType').value;
+      const slGap = parseInt(document.getElementById('scanlineGap').value, 10);
+      const slStrength = parseInt(document.getElementById('scanlineStrength').value, 10);
+      applyScanlines(slType, slGap, slStrength);
+    }
+
+    await saveCurrentImageAsync();
+    patinaCount++;
+    updateStats();
+  }
+
+  function updateStats() {
+    if (!currentImage) {
+      stats.textContent = '';
+      return;
+    }
+    stats.textContent = `已包浆 ${patinaCount} 次 · 尺寸 ${canvas.width}×${canvas.height}`;
+  }
+
+  const applyBtn = document.getElementById('applyBtn');
+  const againBtn = document.getElementById('againBtn');
+
+  applyBtn.addEventListener('click', async () => {
+    if (!originalImage) {
+      alert('请先上传图片');
+      return;
+    }
+    currentImage = originalImage;
+    patinaCount = 0;
+    applyBtn.disabled = true;
+    againBtn.disabled = true;
+    applyBtn.textContent = '包浆中...';
+    try {
+      await applyPatinaAsync();
+    } catch (err) {
+      console.error(err);
+      alert('包浆出错：' + err.message);
+    } finally {
+      applyBtn.textContent = '开始包浆';
+      applyBtn.disabled = false;
+      againBtn.disabled = false;
+    }
+  });
+
+  againBtn.addEventListener('click', async () => {
+    if (!currentImage || patinaCount === 0) {
+      alert('请先执行一次包浆');
+      return;
+    }
+    applyBtn.disabled = true;
+    againBtn.disabled = true;
+    againBtn.textContent = '包浆中...';
+    try {
+      await applyPatinaAsync();
+    } catch (err) {
+      console.error(err);
+      alert('包浆出错：' + err.message);
+    } finally {
+      againBtn.textContent = '再包浆一次';
+      applyBtn.disabled = false;
+      againBtn.disabled = false;
+    }
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    if (!originalImage) return;
+    currentImage = originalImage;
+    patinaCount = 0;
+    drawToCanvas(originalImage);
+    updateStats();
+  });
+
+  document.getElementById('downloadBtn').addEventListener('click', () => {
+    if (!currentImage) {
+      alert('请先上传图片');
+      return;
+    }
+    canvas.toBlob(blob => {
+      if (!blob) { alert('导出失败'); return; }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.download = `patina_${Date.now()}.jpg`;
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, 'image/jpeg', 0.85);
+  });
+})();
+</script>
+</body>
+</html>
