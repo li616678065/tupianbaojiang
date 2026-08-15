@@ -185,7 +185,7 @@
 
       <div class="toggle-row">
         <input type="checkbox" id="watermark" checked>
-        <label for="watermark">添加水印（转发次数）</label>
+        <label for="watermark">叠加多平台转发水印（逐层叠加，包浆越多层数越多）</label>
       </div>
       <div class="toggle-row">
         <input type="checkbox" id="rgbShift" checked>
@@ -534,12 +534,12 @@
     ctx.fillStyle = 'rgba(80, 220, 140, 0.92)';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText('来自 QQ空间 · @神奇海螺APP', Math.floor(tagFont * 0.5), Math.floor(tagFont * 0.4));
+    ctx.fillText('来自 QQ空间', Math.floor(tagFont * 0.5), Math.floor(tagFont * 0.4));
 
     ctx.font = `bold ${Math.max(11, Math.floor(tagFont * 0.95))}px sans-serif`;
     ctx.fillStyle = 'rgba(60, 220, 130, 0.78)';
     ctx.textBaseline = 'bottom';
-    ctx.fillText('@shenqiApp.com', Math.floor(tagFont * 0.4), h - Math.floor(tagFont * 0.5));
+    ctx.fillText('@QQ.Qzone.com', Math.floor(tagFont * 0.4), h - Math.floor(tagFont * 0.5));
 
     ctx.restore();
   }
@@ -728,29 +728,62 @@
     }
   }
 
-  // 清晰水印（电子包浆的水印该是清晰的转发标记）
+  // 多平台转发水印：包浆次数越多，叠加的水印层越多（模拟真实转发链）
   function addWatermark(strength) {
     const w = canvas.width, h = canvas.height;
-    const fontSize = Math.max(12, Math.floor(w / 40));
+    const baseFont = Math.max(12, Math.floor(w / 52));
+
+    const templates = [
+      '来自QQ空间',
+      '来自人人网',
+      'tieba.baidu.com',
+      '来自新浪微博 @搞笑图片菌',
+      '豆瓣@图控小组',
+      '@斗图精选',
+      '来自微信朋友圈',
+      '@贴吧内涵图吧',
+      'QQ相册',
+      '@暴走漫画',
+      '来自知乎@匿名用户',
+    ];
+
+    const corners = [
+      { tx: 'left',   ty: 'top',    ox: 8,  oy: 8 },
+      { tx: 'right',  ty: 'top',    ox: -8, oy: 8 },
+      { tx: 'left',   ty: 'bottom', ox: 8,  oy: -8 },
+      { tx: 'right',  ty: 'bottom', ox: -8, oy: -8 },
+    ];
+
+    // 线性增长：第1次就2层，每次包浆+1层，最高6层顶格
+    const layers = Math.max(2, Math.min(6, 2 + patinaCount));
 
     ctx.save();
-    ctx.font = `${fontSize}px sans-serif`;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
-    ctx.lineWidth = 1;
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'bottom';
-    const forwardCount = 1000 + patinaCount * 8888 + Math.floor(Math.random() * 9999);
-    const text = `转发 ${forwardCount.toLocaleString()} 次`;
-    ctx.strokeText(text, w - 10, h - 10);
-    ctx.fillText(text, w - 10, h - 10);
+    for (let i = 0; i < layers; i++) {
+      const corner = corners[Math.floor(Math.random() * corners.length)];
+      const tmpl   = templates[Math.floor(Math.random() * templates.length)];
+      const jitterX = (Math.random() - 0.5) * 20;
+      const jitterY = (Math.random() - 0.5) * 16;
+      const alpha = 0.55 + Math.random() * 0.35;
+      const fontSize = baseFont + Math.floor(Math.random() * 3) - 1;
 
-    ctx.font = `bold ${fontSize * 1.2}px sans-serif`;
-    ctx.fillStyle = 'rgba(200, 50, 50, 0.6)';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    const stamp = patinaCount > 1 ? `包浆×${patinaCount}` : '已包浆';
-    ctx.fillText(stamp, 10, 10);
+      ctx.font = `${fontSize}px SimSun, Songti SC, Microsoft YaHei, sans-serif`;
+      ctx.textAlign = corner.tx;
+      ctx.textBaseline = corner.ty;
+
+      let x = corner.tx === 'right' ? w + corner.ox : corner.ox;
+      let y = corner.ty === 'bottom' ? h + corner.oy : corner.oy;
+      x += jitterX; y += jitterY;
+
+      ctx.strokeStyle = `rgba(0, 0, 0, ${0.4 * alpha})`;
+      ctx.lineWidth = 1;
+      ctx.strokeText(tmpl, x, y);
+
+      const isGreenTint = Math.random() < 0.5;
+      ctx.fillStyle = isGreenTint
+        ? `rgba(220, 255, 230, ${alpha})`
+        : `rgba(255, 250, 220, ${alpha})`;
+      ctx.fillText(tmpl, x, y);
+    }
     ctx.restore();
   }
 
